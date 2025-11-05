@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>King Predictor — Admin Panel</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#040404;--card:#0f0f0f;--accent:#ff2e2e;--accent2:#b30000;--muted:#f4b3b3}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:linear-gradient(180deg,#000,#111);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial;color:#fff;display:flex;align-items:flex-start;justify-content:center;padding:20px}
+.container{max-width:1100px;width:100%;display:grid;grid-template-columns:1fr 380px;gap:20px}
+@media(max-width:980px){.container{grid-template-columns:1fr}}
+.card{background:linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.02));padding:18px;border-radius:10px;border:1px solid rgba(255,255,255,0.03)}
+.header{display:flex;align-items:center;gap:12px}
+.logo{width:56px;height:56px;border-radius:10px;background:linear-gradient(135deg,var(--accent2),var(--accent));display:grid;place-items:center}
+.title{font-weight:800;color:var(--accent)}
+.section{margin-top:12px}
+.row{display:flex;gap:8px;align-items:center}
+.input{padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:#fff;flex:1}
+.btn{padding:10px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:800;background:linear-gradient(90deg,var(--accent2),var(--accent));color:#120202}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.04);color:#ffbdbd}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);text-align:center;border:1px solid rgba(255,255,255,0.03)}
+.small{font-size:13px;color:#f2bdbd;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card">
+    <div class="header">
+      <div class="logo"><svg viewBox="0 0 512 512" width="30"><path d="M496 128L352 192 256 64 160 192 16 128l80 320h320l80-320z" fill="#fff"/></svg></div>
+      <div>
+        <div class="title">KING PREDICTOR — ADMIN</div>
+        <div style="font-size:12px;color:#ffbdbd">Secure control panel • Password protected</div>
+      </div>
+    </div>
+
+    <div id="loginSection" class="section">
+      <div style="margin-top:12px">Enter admin password:</div>
+      <div class="row" style="margin-top:8px">
+        <input id="adminPass" class="input" placeholder="admin password (default 1234)" type="password" />
+        <button id="loginBtn" class="btn">Login</button>
+      </div>
+      <div class="small">Default: <strong>1234</strong> — change later in this file if needed</div>
+    </div>
+
+    <div id="controlsSection" class="section" style="display:none">
+      <div style="margin-top:12px">Server control</div>
+      <div class="row" style="margin-top:8px">
+        <input id="startPeriod" class="input" placeholder="start period (optional)" />
+        <button id="startBtn" class="btn">Start</button>
+        <button id="stopBtn" class="btn ghost">Stop</button>
+      </div>
+
+      <div class="row" style="margin-top:8px">
+        <button id="manualInc" class="btn ghost">Manual +1</button>
+        <button id="setPeriod" class="btn ghost">Set Period</button>
+        <button id="resetStats" class="btn ghost">Reset Stats</button>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><h4>Server</h4><div id="srvStatus">OFF</div></div>
+        <div class="stat"><h4>Period</h4><div id="currPeriod">—</div></div>
+      </div>
+
+      <div class="small">Keep this page open to let auto increment run. Only one admin must run increments to avoid conflicts.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:800">Quick tools</div>
+    <div style="margin-top:8px" class="section">
+      <div class="row">
+        <button id="exportBtn" class="btn ghost">Export JSON</button>
+        <button id="refreshBtn" class="btn ghost">Refresh</button>
+      </div>
+
+      <div class="stat-grid" style="margin-top:12px">
+        <div class="stat"><h4>WINS</h4><div id="winsAdmin">0</div></div>
+        <div class="stat"><h4>LOSSES</h4><div id="lossAdmin">0</div></div>
+      </div>
+
+      <div style="margin-top:12px">Last update: <span id="lastUpdate">-</span></div>
+      <div style="margin-top:6px">Timestamp (IST): <span id="lastTs">-</span></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+/* Admin panel script — modular Firebase */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+import { getDatabase, ref, onValue, get, set, update, runTransaction } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+
+/* Firebase config (same project) */
+const firebaseConfig = {
+  apiKey: "AIzaSyDgFIrgJz_YItH_rj_ARNt5REnxPaCxUgo",
+  authDomain: "kingpredictor-49c57.firebaseapp.com",
+  databaseURL: "https://kingpredictor-49c57-default-rtdb.firebaseio.com/",
+  projectId: "kingpredictor-49c57",
+  storageBucket: "kingpredictor-49c57.appspot.com",
+  messagingSenderId: "936216684661",
+  appId: "1:936216684661:web:7568d3c83ad5837e20303c"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+const serverRef = ref(db, 'server');
+const statsRef = ref(db, 'stats');
+
+/* DOM refs */
+const loginBtn = document.getElementById('loginBtn');
+const adminPass = document.getElementById('adminPass');
+const loginSection = document.getElementById('loginSection');
+const controlsSection = document.getElementById('controlsSection');
+
+const startBtn = document.getElementById('startBtn');
+const stopBtn = document.getElementById('stopBtn');
+const manualInc = document.getElementById('manualInc');
+const setPeriodBtn = document.getElementById('setPeriod');
+const startPeriod = document.getElementById('startPeriod');
+const resetStats = document.getElementById('resetStats');
+
+const srvStatus = document.getElementById('srvStatus');
+const currPeriod = document.getElementById('currPeriod');
+
+const exportBtn = document.getElementById('exportBtn');
+const refreshBtn = document.getElementById('refreshBtn');
+const winsAdmin = document.getElementById('winsAdmin');
+const lossAdmin = document.getElementById('lossAdmin');
+const lastUpdate = document.getElementById('lastUpdate');
+const lastTs = document.getElementById('lastTs');
+
+let intervalHandle = null;
+const ADMIN_PASS = '1234'; // simple password as requested
+
+/* Ensure DB nodes exist */
+async function ensureDb(){
+  try{
+    const s = await get(serverRef);
+    if(!s.exists()){
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const init = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}${String(now.getSeconds()).padStart(2,'0')}${String(Math.floor(Math.random()*900)+100)}`;
+      await set(serverRef, { running:false, periodNumber:init, timestamp: now.toISOString() });
+    }
+    const st = await get(statsRef);
+    if(!st.exists()){ await set(statsRef, { wins:0, losses:0 }); }
+  }catch(e){ console.error(e); }
+}
+ensureDb();
+
+/* login */
+loginBtn.addEventListener('click', async ()=>{
+  if(adminPass.value === ADMIN_PASS){
+    loginSection.style.display='none';
+    controlsSection.style.display='block';
+    // attach DB listeners
+    onValue(serverRef, (snap)=>{
+      if(!snap.exists()) return;
+      const v = snap.val();
+      srvStatus.textContent = v.running ? 'ON' : 'OFF';
+      currPeriod.textContent = v.periodNumber ?? '-';
+      lastUpdate.textContent = v.timestamp ? new Date(v.timestamp).toLocaleString() : '-';
+      lastTs.textContent = v.timestamp ? new Date(v.timestamp).toLocaleString('en-US',{timeZone:'Asia/Kolkata'}) : '-';
+    });
+    onValue(statsRef, (snap)=>{
+      if(!snap.exists()) return;
+      const v = snap.val();
+      winsAdmin.textContent = v.wins || 0;
+      lossAdmin.textContent = v.losses || 0;
+    });
+  } else {
+    alert('Wrong password');
+  }
+});
+
+/* start */
+startBtn.addEventListener('click', async ()=>{
+  let p = startPeriod.value.trim();
+  if(p && isNaN(Number(p))){ alert('Period must be numeric'); return; }
+  if(!p){
+    const s = await get(serverRef);
+    p = s.exists() && s.val().periodNumber ? s.val().periodNumber : Date.now();
+  }
+  await set(serverRef, { running:true, periodNumber: Number(p), timestamp: new Date().toISOString() });
+  if(intervalHandle) clearInterval(intervalHandle);
+  intervalHandle = setInterval(async ()=>{
+    try{
+      await runTransaction(ref(db,'server/periodNumber'), (c)=> (Number(c)||0)+1 );
+      await update(serverRef, { timestamp: new Date().toISOString() });
+    }catch(e){ console.error(e); }
+  }, 60000);
+  alert('Server started (auto increment running)');
+});
+
+/* stop */
+stopBtn.addEventListener('click', async ()=>{
+  await update(serverRef, { running:false });
+  if(intervalHandle){ clearInterval(intervalHandle); intervalHandle=null; }
+  alert('Server stopped');
+});
+
+/* manual inc */
+manualInc.addEventListener('click', async ()=>{
+  try{
+    await runTransaction(ref(db,'server/periodNumber'), (c)=> (Number(c)||0)+1 );
+    await update(serverRef, { timestamp: new Date().toISOString() });
+  }catch(e){ console.error(e); }
+});
+
+/* set period */
+setPeriodBtn.addEventListener('click', async ()=>{
+  const p = startPeriod.value.trim();
+  if(!p || isNaN(Number(p))){ alert('Enter numeric period'); return; }
+  await update(serverRef, { periodNumber: Number(p), timestamp: new Date().toISOString() });
+  alert('Period set');
+});
+
+/* reset stats */
+resetStats.addEventListener('click', async ()=>{
+  if(!confirm('Reset wins & losses to 0?')) return;
+  await set(statsRef, { wins:0, losses:0 });
+  alert('Stats reset');
+});
+
+/* export / refresh */
+exportBtn.addEventListener('click', async ()=>{
+  const s = await get(statsRef);
+  const payload = { stats: s.exists()? s.val(): {wins:0,losses:0}, server: (await get(serverRef)).val() || {} };
+  const blob = new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'king_admin_export.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+refreshBtn.addEventListener('click', ()=> location.reload());
+</script>
+</body>
+</html>
